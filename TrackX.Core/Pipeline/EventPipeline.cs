@@ -28,6 +28,7 @@ public sealed class EventPipeline : IAsyncDisposable
 
     private long _eventIdSeq;
     private long _totalEvents;
+    private long _filteredEvents;
     private long _truncatedEvents;
     private int _approxQueueDepth;
     private bool _completed;
@@ -35,6 +36,7 @@ public sealed class EventPipeline : IAsyncDisposable
     public event Action<NormalizedEvent>? LiveEvent;
 
     public long TotalEvents => Interlocked.Read(ref _totalEvents);
+    public long FilteredEvents => Interlocked.Read(ref _filteredEvents);
     public long TruncatedEvents => Interlocked.Read(ref _truncatedEvents);
 
     public EventPipeline(
@@ -151,8 +153,21 @@ public sealed class EventPipeline : IAsyncDisposable
         }
 
         string? filterTarget = GetFilterTarget(raw);
-        if (EventFilter.ShouldFilterEvent(raw.Category, filterTarget, _config.EnableFilter))
+        if (EventFilter.ShouldFilterEvent(raw, proc.Name, filterTarget, _config))
+        {
+            Interlocked.Increment(ref _filteredEvents);
             return;
+        }
+
+        // Internal file correlation signals: update FileTracker first, then suppress from Events[] unless FilterLevel.None
+        if (raw.Category == EventCategory.FileSystem &&
+            raw.EventType is "File:OperationEnd" or "File:FileKeyName" &&
+            _config.EnableFilter && _config.FilterLevel != FilterLevel.None)
+        {
+            HandleFileCategory(raw, proc);
+            Interlocked.Increment(ref _filteredEvents);
+            return;
+        }
 
         long eventId = Interlocked.Increment(ref _eventIdSeq);
         Interlocked.Increment(ref _totalEvents);

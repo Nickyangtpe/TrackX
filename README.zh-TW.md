@@ -101,8 +101,16 @@ TrackX.exe --list-providers
 | `--format <json>` | 輸出格式（目前支援 `json`）。 |
 | `-v, --verbose` | 詳細模式，在主控台即時顯示事件（含節流保護）。 |
 | `-q, --quiet` | 安靜模式，隱藏橫幅與摘要輸出。 |
-| `--no-filter` | 停用內建雜訊過濾器。 |
 | `--buffer-mb <mb>` | 設定 ETW Session 緩衝區大小（`4..1024` MB，預設：`64`）。 |
+| `--filter-level <level>` | 雜訊過濾等級：`none`、`standard`（預設）或 `strict`。 |
+| `--high-signal` | 等同 `--filter-level strict`（過濾 `Read`、`Query*`、`Close`、`OpenKey`、`Module:Unload`、`TCP_Send/Receive` 等高頻雜訊事件）。 |
+| `--no-filter` | 等同 `--filter-level none`（停用內建雜訊過濾器）。 |
+| `--only <cats>` | 僅啟用指定類別（以逗號分隔：`process,filesystem,registry,network,threads,modules,memory,alpc,mapview,security,powershell,services`）。 |
+| `--no-process` / `--no-filesystem` / `--no-registry` / `--no-network` / `--no-threads` / `--no-modules` | 單獨停用預設開啟的監控類別。 |
+| `--exclude-path <pats>` | 排除符合萬用字元 (`*`) 的檔案或註冊表路徑（可用逗號分隔或重複指定）。 |
+| `--include-path <pats>` | 僅保留符合萬用字元 (`*`) 的檔案或註冊表路徑。 |
+| `--exclude-event <pats>` | 排除符合格式的 `EventType`（例如：`File:Read,Module:*`）。 |
+| `--exclude-process <names>` | 排除指定程序名稱的事件（例如：`conhost.exe`）。 |
 | `--process` | 啟用程序建立/結束追蹤（預設開啟）。 |
 | `--filesystem` | 啟用檔案系統 I/O 追蹤（預設開啟）。 |
 | `--registry` | 啟用註冊表活動追蹤（預設開啟）。 |
@@ -152,7 +160,7 @@ TrackX.exe --list-providers
   "SchemaVersion": "2.0",
   "Tool": {
     "Name": "TrackX",
-    "Version": "2.0.0",
+    "Version": "2.1.0",
     "Runtime": ".NET 8.0.x",
     "OsVersion": "Microsoft Windows NT ..."
   },
@@ -177,6 +185,7 @@ TrackX.exe --list-providers
   "Statistics": {
     "TotalProcesses": 2,
     "TotalEvents": 120,
+    "FilteredEvents": 450,
     "TruncatedEvents": 0,
     "LostEvents": 0,
     "DroppedEvents": 0,

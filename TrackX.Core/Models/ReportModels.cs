@@ -22,7 +22,7 @@ public sealed class ReportRoot
 public sealed class ToolInfo
 {
     public string Name { get; set; } = "TrackX";
-    public string Version { get; set; } = "2.0.0";
+    public string Version { get; set; } = "2.1.0";
     public string Runtime { get; set; } = System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription;
     public string OsVersion { get; set; } = Environment.OSVersion.VersionString;
 }
@@ -57,6 +57,7 @@ public sealed class StatisticsInfo
 {
     public int TotalProcesses { get; set; }
     public long TotalEvents { get; set; }
+    public long FilteredEvents { get; set; }
     public long TruncatedEvents { get; set; }
     public long LostEvents { get; set; }
     public long DroppedEvents { get; set; }

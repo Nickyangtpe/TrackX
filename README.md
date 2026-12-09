@@ -100,8 +100,16 @@ TrackX.exe --list-providers
 | `--format <json>` | Output format (currently `json`). |
 | `-v, --verbose` | Verbose mode; prints live events to the console (throttled). |
 | `-q, --quiet` | Quiet mode; suppresses banner and summary output. |
-| `--no-filter` | Disable built-in noise filtering. |
 | `--buffer-mb <mb>` | ETW session buffer size in MB (`4..1024`, default: `64`). |
+| `--filter-level <level>` | Noise filtering preset: `none`, `standard` (default), or `strict`. |
+| `--high-signal` | Shortcut for `--filter-level strict` (filters `Read`, `Query*`, `Close`, `OpenKey`, `Module:Unload`, `TCP_Send/Receive`, etc.). |
+| `--no-filter` | Shortcut for `--filter-level none` (disable built-in noise filtering). |
+| `--only <cats>` | Only enable specified categories (comma-separated: `process,filesystem,registry,network,threads,modules,memory,alpc,mapview,security,powershell,services`). |
+| `--no-process` / `--no-filesystem` / `--no-registry` / `--no-network` / `--no-threads` / `--no-modules` | Individually disable default-enabled categories. |
+| `--exclude-path <pats>` | Exclude file or registry paths matching wildcard patterns (`*` supported, comma-separated or repeatable). |
+| `--include-path <pats>` | Only keep file or registry paths matching wildcard patterns (`*` supported). |
+| `--exclude-event <pats>` | Exclude `EventType` values matching patterns (e.g., `File:Read,Module:*`). |
+| `--exclude-process <names>` | Exclude events from matching process names (e.g., `conhost.exe`). |
 | `--process` | Enable process creation/exit tracking (enabled by default). |
 | `--filesystem` | Enable file system I/O tracking (enabled by default). |
 | `--registry` | Enable registry activity tracking (enabled by default). |
@@ -149,7 +157,7 @@ Reports use **UTC ISO 8601** timestamps, atomic file replacement, and include `R
   "SchemaVersion": "2.0",
   "Tool": {
     "Name": "TrackX",
-    "Version": "2.0.0",
+    "Version": "2.1.0",
     "Runtime": ".NET 8.0.x",
     "OsVersion": "Microsoft Windows NT ..."
   },
@@ -174,6 +182,7 @@ Reports use **UTC ISO 8601** timestamps, atomic file replacement, and include `R
   "Statistics": {
     "TotalProcesses": 2,
     "TotalEvents": 120,
+    "FilteredEvents": 450,
     "TruncatedEvents": 0,
     "LostEvents": 0,
     "DroppedEvents": 0,

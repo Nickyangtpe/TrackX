@@ -210,6 +210,7 @@ public sealed class ProcessMonitorEngine : IAsyncDisposable
             {
                 TotalProcesses = processes.Count,
                 TotalEvents = _pipeline.TotalEvents,
+                FilteredEvents = _pipeline.FilteredEvents,
                 TruncatedEvents = _pipeline.TruncatedEvents,
                 LostEvents = diag.LostEventCount,
                 DroppedEvents = diag.DroppedEventCount,

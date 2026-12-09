@@ -7,6 +7,13 @@ public enum ExecutionMode
     User
 }
 
+public enum FilterLevel
+{
+    None,
+    Standard,
+    Strict
+}
+
 public sealed class MonitorConfig
 {
     public string ExePath { get; set; } = string.Empty;
@@ -25,8 +32,15 @@ public sealed class MonitorConfig
     public bool NoElevate { get; set; }
     public bool ElevatedAttempt { get; set; }
     public bool EnableFilter { get; set; } = true;
+    public FilterLevel FilterLevel { get; set; } = FilterLevel.Standard;
     public bool Paranoid { get; set; }
     public bool FlushDnsOnStart { get; set; }
+
+    // Custom optional filters
+    public List<string> ExcludePaths { get; set; } = new();
+    public List<string> IncludePaths { get; set; } = new();
+    public List<string> ExcludeEvents { get; set; } = new();
+    public List<string> ExcludeProcesses { get; set; } = new();
 
     // Category toggles
     public bool EnableProcess { get; set; } = true;
@@ -75,5 +89,83 @@ public sealed class MonitorConfig
     {
         Paranoid = true;
         EnableAllCategories();
+    }
+
+    public void ApplyOnlyCategories(IEnumerable<string> categories)
+    {
+        EnableProcess = false;
+        EnableFileSystem = false;
+        EnableRegistry = false;
+        EnableNetwork = false;
+        EnableThreads = false;
+        EnableModules = false;
+        EnableMemory = false;
+        EnableAlpc = false;
+        EnableMapView = false;
+        EnableSecurity = false;
+        EnablePowerShell = false;
+        EnableServices = false;
+
+        foreach (var raw in categories)
+        {
+            switch (raw.Trim().ToLowerInvariant())
+            {
+                case "process":
+                case "proc":
+                    EnableProcess = true;
+                    break;
+                case "filesystem":
+                case "file":
+                case "files":
+                case "fs":
+                    EnableFileSystem = true;
+                    break;
+                case "registry":
+                case "reg":
+                    EnableRegistry = true;
+                    break;
+                case "network":
+                case "net":
+                case "dns":
+                    EnableNetwork = true;
+                    break;
+                case "threads":
+                case "thread":
+                    EnableThreads = true;
+                    break;
+                case "modules":
+                case "module":
+                case "dll":
+                    EnableModules = true;
+                    break;
+                case "memory":
+                case "mem":
+                    EnableMemory = true;
+                    break;
+                case "alpc":
+                case "ipc":
+                case "wmi":
+                case "rpc":
+                    EnableAlpc = true;
+                    break;
+                case "mapview":
+                    EnableMapView = true;
+                    break;
+                case "security":
+                case "amsi":
+                    EnableSecurity = true;
+                    break;
+                case "powershell":
+                case "ps":
+                    EnablePowerShell = true;
+                    break;
+                case "services":
+                case "service":
+                    EnableServices = true;
+                    break;
+                default:
+                    throw new ArgumentException($"Unknown category '{raw}' in --only.");
+            }
+        }
     }
 }

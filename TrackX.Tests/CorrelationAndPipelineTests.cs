@@ -105,6 +105,50 @@ public class CorrelationAndPipelineTests
     }
 
     [Fact]
+    public void OptionalFilters_StrictCustomPathsEventsAndProcessesWork()
+    {
+        var strictConfig = new MonitorConfig { FilterLevel = FilterLevel.Strict };
+
+        Assert.True(EventFilter.ShouldFilterEvent(new RawEventItem { Category = EventCategory.FileSystem, EventType = "File:Read" }, "app.exe", @"C:\Temp\a.txt", strictConfig));
+        Assert.True(EventFilter.ShouldFilterEvent(new RawEventItem { Category = EventCategory.Registry, EventType = "Registry:QueryValue" }, "app.exe", @"HKCU\Software\Test", strictConfig));
+        Assert.False(EventFilter.ShouldFilterEvent(new RawEventItem { Category = EventCategory.FileSystem, EventType = "File:Create" }, "app.exe", @"C:\Temp\a.txt", strictConfig));
+        Assert.False(EventFilter.ShouldFilterEvent(new RawEventItem { Category = EventCategory.Thread, EventType = "Thread:RemoteStart" }, "app.exe", null, strictConfig));
+
+        var customConfig = new MonitorConfig
+        {
+            IncludePaths = new List<string> { @"C:\Users\*\Temp\*" },
+            ExcludePaths = new List<string> { @"*.tmp" },
+            ExcludeEvents = new List<string> { "Module:*" },
+            ExcludeProcesses = new List<string> { "conhost.exe" }
+        };
+
+        // IncludePaths + ExcludePaths
+        Assert.False(EventFilter.ShouldFilterEvent(new RawEventItem { Category = EventCategory.FileSystem, EventType = "File:Create" }, "app.exe", @"C:\Users\alice\Temp\payload.exe", customConfig));
+        Assert.True(EventFilter.ShouldFilterEvent(new RawEventItem { Category = EventCategory.FileSystem, EventType = "File:Create" }, "app.exe", @"C:\Users\alice\Temp\cache.tmp", customConfig));
+        Assert.True(EventFilter.ShouldFilterEvent(new RawEventItem { Category = EventCategory.FileSystem, EventType = "File:Create" }, "app.exe", @"C:\ProgramData\other.exe", customConfig));
+
+        // ExcludeEvents wildcard
+        Assert.True(EventFilter.ShouldFilterEvent(new RawEventItem { Category = EventCategory.Module, EventType = "Module:Load" }, "app.exe", null, customConfig));
+
+        // ExcludeProcesses
+        Assert.True(EventFilter.ShouldFilterEvent(new RawEventItem { Category = EventCategory.Process, EventType = "Process:Start" }, "conhost.exe", null, customConfig));
+    }
+
+    [Fact]
+    public void MonitorConfig_ApplyOnlyCategories_EnablesOnlySpecified()
+    {
+        var config = new MonitorConfig();
+        config.ApplyOnlyCategories(new[] { "process", "network" });
+
+        Assert.True(config.EnableProcess);
+        Assert.True(config.EnableNetwork);
+        Assert.False(config.EnableFileSystem);
+        Assert.False(config.EnableRegistry);
+        Assert.False(config.EnableThreads);
+        Assert.False(config.EnableModules);
+    }
+
+    [Fact]
     public async Task ReportWriter_WritesAtomicValidJsonAndDetectsSchemaVersion()
     {
         string path = Path.Combine(Path.GetTempPath(), $"trackx_rep_{Guid.NewGuid():N}.json");

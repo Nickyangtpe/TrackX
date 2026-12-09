@@ -38,7 +38,7 @@ internal static class Program
 
         if (config.ShowVersion)
         {
-            Console.WriteLine("TrackX v2.0.0 (.NET 8 Windows Process Runtime Behavior Analysis Tool)");
+            Console.WriteLine("TrackX v2.1.0 (.NET 8 Windows Process Runtime Behavior Analysis Tool)");
             return 0;
         }
 
@@ -204,6 +204,56 @@ internal static class Program
                     break;
                 case "--no-filter":
                     config.EnableFilter = false;
+                    config.FilterLevel = FilterLevel.None;
+                    break;
+                case "--filter-level":
+                    string flVal = RequireValue(args, ref i, raw).ToLowerInvariant();
+                    config.FilterLevel = flVal switch
+                    {
+                        "none" => FilterLevel.None,
+                        "standard" => FilterLevel.Standard,
+                        "strict" => FilterLevel.Strict,
+                        "high-signal" => FilterLevel.Strict,
+                        _ => throw new ArgumentException($"Invalid --filter-level '{flVal}'. Use 'none', 'standard', or 'strict'.")
+                    };
+                    config.EnableFilter = config.FilterLevel != FilterLevel.None;
+                    break;
+                case "--high-signal":
+                    config.EnableFilter = true;
+                    config.FilterLevel = FilterLevel.Strict;
+                    break;
+                case "--only":
+                    config.ApplyOnlyCategories(RequireValue(args, ref i, raw).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+                    break;
+                case "--no-process":
+                    config.EnableProcess = false;
+                    break;
+                case "--no-filesystem":
+                    config.EnableFileSystem = false;
+                    break;
+                case "--no-registry":
+                    config.EnableRegistry = false;
+                    break;
+                case "--no-network":
+                    config.EnableNetwork = false;
+                    break;
+                case "--no-threads":
+                    config.EnableThreads = false;
+                    break;
+                case "--no-modules":
+                    config.EnableModules = false;
+                    break;
+                case "--exclude-path":
+                    config.ExcludePaths.AddRange(RequireValue(args, ref i, raw).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+                    break;
+                case "--include-path":
+                    config.IncludePaths.AddRange(RequireValue(args, ref i, raw).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+                    break;
+                case "--exclude-event":
+                    config.ExcludeEvents.AddRange(RequireValue(args, ref i, raw).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+                    break;
+                case "--exclude-process":
+                    config.ExcludeProcesses.AddRange(RequireValue(args, ref i, raw).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
                     break;
                 case "--paranoid":
                     config.ApplyParanoidDefaults();
@@ -401,7 +451,7 @@ internal static class Program
             ConsoleHelper.Info($"Artifacts saved: {Path.GetFullPath(config.ArtifactZipPath)} (Collected: {report.Statistics.TotalArtifactsCollected}, Failed/Skipped: {report.Statistics.TotalArtifactsFailed})");
 
         ConsoleHelper.Info($"Active Providers ({report.Diagnostics.ActiveProviders.Count}): {string.Join(", ", report.Diagnostics.ActiveProviders)}");
-        ConsoleHelper.Info($"Processes Tracked: {report.Statistics.TotalProcesses} | Events: {report.Statistics.TotalEvents} | Files: {report.Statistics.TotalFiles} | Registry: {report.Statistics.TotalRegistryActivities} | Connections: {report.Statistics.TotalConnections} | Correlations: {report.Statistics.TotalCorrelations}");
+        ConsoleHelper.Info($"Processes Tracked: {report.Statistics.TotalProcesses} | Events: {report.Statistics.TotalEvents} (Filtered: {report.Statistics.FilteredEvents}) | Files: {report.Statistics.TotalFiles} | Registry: {report.Statistics.TotalRegistryActivities} | Connections: {report.Statistics.TotalConnections} | Correlations: {report.Statistics.TotalCorrelations}");
 
         if (report.Statistics.LostEvents > 0 || report.Statistics.DroppedEvents > 0)
         {
@@ -432,7 +482,7 @@ internal static class Program
 
     private static void PrintHelp()
     {
-        Console.WriteLine("TrackX v2.0.0 - Windows Process Runtime Behavior Analysis Tool");
+        Console.WriteLine("TrackX v2.1.0 - Windows Process Runtime Behavior Analysis Tool");
         Console.WriteLine("Usage: TrackX.exe <target.exe> [options] [-- <target-args>]");
         Console.WriteLine("   or: TrackX.exe --pid <pid> [options]");
         Console.WriteLine();
@@ -447,9 +497,24 @@ internal static class Program
         Console.WriteLine("  --format <json>         Output format (default: json)");
         Console.WriteLine("  -v, --verbose           Show live events in console");
         Console.WriteLine("  -q, --quiet             Suppress banner and summary output");
-        Console.WriteLine("  --no-filter             Disable built-in noise filtering");
         Console.WriteLine("  --buffer-mb <mb>        ETW session buffer size in MB (4..1024, default: 64)");
         Console.WriteLine("  --admin                 Launch target executable elevated (runas)");
+        Console.WriteLine();
+        Console.WriteLine("Filtering Options (reduce noise):");
+        Console.WriteLine("  --filter-level <level>  Filter preset: none, standard (default), strict");
+        Console.WriteLine("  --high-signal           Shortcut for --filter-level strict (drop Read/Query/Close chatter)");
+        Console.WriteLine("  --no-filter             Shortcut for --filter-level none");
+        Console.WriteLine("  --only <cats>           Only enable listed categories (e.g. process,network,filesystem)");
+        Console.WriteLine("  --no-process            Disable process start/exit tracking");
+        Console.WriteLine("  --no-filesystem         Disable file system I/O tracking");
+        Console.WriteLine("  --no-registry           Disable registry activity tracking");
+        Console.WriteLine("  --no-network            Disable network/DNS tracking");
+        Console.WriteLine("  --no-threads            Disable thread tracking");
+        Console.WriteLine("  --no-modules            Disable DLL/driver load/unload tracking");
+        Console.WriteLine("  --exclude-path <pats>   Exclude file/registry paths matching pattern (* wildcard)");
+        Console.WriteLine("  --include-path <pats>   Only keep file/registry paths matching pattern (* wildcard)");
+        Console.WriteLine("  --exclude-event <pats>  Exclude EventTypes matching pattern (e.g. File:Read,Module:*)");
+        Console.WriteLine("  --exclude-process <p>   Exclude events from process names (e.g. conhost.exe)");
         Console.WriteLine();
         Console.WriteLine("Monitoring Categories:");
         Console.WriteLine("  --process               Process start/exit tracking (default: on)");
