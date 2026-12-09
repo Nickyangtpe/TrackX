@@ -175,6 +175,18 @@ public sealed class ProcessMonitorEngine : IAsyncDisposable
         var artifacts = _artifactManager.GetRecords().ToList();
         var diag = _diagnostics.ToDiagnosticsInfo(_artifactManager.GetErrors());
 
+        bool isTraceComplete = diag.LostEventCount == 0 && diag.DroppedEventCount == 0;
+        if (!isTraceComplete)
+        {
+            diag.Warnings.Add(
+                $"Incomplete trace: ETW LostEvents={diag.LostEventCount}, Pipeline DroppedEvents={diag.DroppedEventCount}. " +
+                "Consider increasing --buffer-mb or reducing noise with --high-signal.");
+        }
+
+        var artifactBreakdown = artifacts
+            .GroupBy(a => a.Status)
+            .ToDictionary(g => g.Key, g => g.Count());
+
         var report = new ReportRoot
         {
             SchemaVersion = "2.0",
@@ -209,18 +221,30 @@ public sealed class ProcessMonitorEngine : IAsyncDisposable
             Statistics = new StatisticsInfo
             {
                 TotalProcesses = processes.Count,
+                RawEventsEnqueued = _pipeline.RawEventsEnqueued,
                 TotalEvents = _pipeline.TotalEvents,
+                EventsInReport = events.Count,
                 FilteredEvents = _pipeline.FilteredEvents,
+                CoalescedEvents = _pipeline.CoalescedEvents,
                 TruncatedEvents = _pipeline.TruncatedEvents,
                 LostEvents = diag.LostEventCount,
                 DroppedEvents = diag.DroppedEventCount,
+                IsTraceComplete = isTraceComplete,
                 TotalFiles = files.Count,
                 TotalRegistryActivities = regs.Count,
                 TotalConnections = conns.Count,
                 TotalDnsQueries = dns.Count,
                 TotalCorrelations = corrs.Count,
                 TotalArtifactsCollected = artifacts.Count(a => a.Status == nameof(ArtifactStatus.Collected)),
-                TotalArtifactsFailed = artifacts.Count(a => a.Status != nameof(ArtifactStatus.Collected))
+                TotalArtifactsDeleted = artifacts.Count(a => a.Status == nameof(ArtifactStatus.DeletedBeforeCapture)),
+                TotalArtifactsSkipped = artifacts.Count(a =>
+                    a.Status == nameof(ArtifactStatus.SkippedTooLarge) ||
+                    a.Status == nameof(ArtifactStatus.SkippedSystemOrNoisy) ||
+                    a.Status == nameof(ArtifactStatus.SkippedPathTraversal) ||
+                    a.Status == nameof(ArtifactStatus.SkippedBudgetExceeded)),
+                TotalArtifactsLocked = artifacts.Count(a => a.Status == nameof(ArtifactStatus.LockedTimeout)),
+                TotalArtifactsFailed = artifacts.Count(a => a.Status == nameof(ArtifactStatus.Failed)),
+                ArtifactStatusBreakdown = artifactBreakdown
             },
             Processes = processes,
             ProcessTree = tree,

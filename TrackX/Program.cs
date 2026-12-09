@@ -38,7 +38,7 @@ internal static class Program
 
         if (config.ShowVersion)
         {
-            Console.WriteLine("TrackX v2.1.0 (.NET 8 Windows Process Runtime Behavior Analysis Tool)");
+            Console.WriteLine("TrackX v2.2.0 (.NET 8 Windows Process Runtime Behavior Analysis Tool)");
             return 0;
         }
 
@@ -205,6 +205,13 @@ internal static class Program
                 case "--no-filter":
                     config.EnableFilter = false;
                     config.FilterLevel = FilterLevel.None;
+                    config.CoalesceEvents = false;
+                    break;
+                case "--no-coalesce":
+                    config.CoalesceEvents = false;
+                    break;
+                case "--no-events":
+                    config.IncludeEventsInReport = false;
                     break;
                 case "--filter-level":
                     string flVal = RequireValue(args, ref i, raw).ToLowerInvariant();
@@ -448,10 +455,10 @@ internal static class Program
         Console.WriteLine();
         ConsoleHelper.Info($"Report saved: {Path.GetFullPath(config.OutputFile)}");
         if (!string.IsNullOrEmpty(config.ArtifactZipPath))
-            ConsoleHelper.Info($"Artifacts saved: {Path.GetFullPath(config.ArtifactZipPath)} (Collected: {report.Statistics.TotalArtifactsCollected}, Failed/Skipped: {report.Statistics.TotalArtifactsFailed})");
+            ConsoleHelper.Info($"Artifacts saved: {Path.GetFullPath(config.ArtifactZipPath)} (Collected: {report.Statistics.TotalArtifactsCollected}, Deleted: {report.Statistics.TotalArtifactsDeleted}, Skipped: {report.Statistics.TotalArtifactsSkipped}, Locked: {report.Statistics.TotalArtifactsLocked}, Errors: {report.Statistics.TotalArtifactsFailed})");
 
         ConsoleHelper.Info($"Active Providers ({report.Diagnostics.ActiveProviders.Count}): {string.Join(", ", report.Diagnostics.ActiveProviders)}");
-        ConsoleHelper.Info($"Processes Tracked: {report.Statistics.TotalProcesses} | Events: {report.Statistics.TotalEvents} (Filtered: {report.Statistics.FilteredEvents}) | Files: {report.Statistics.TotalFiles} | Registry: {report.Statistics.TotalRegistryActivities} | Connections: {report.Statistics.TotalConnections} | Correlations: {report.Statistics.TotalCorrelations}");
+        ConsoleHelper.Info($"Processes Tracked: {report.Statistics.TotalProcesses} | Raw: {report.Statistics.RawEventsEnqueued} | Kept: {report.Statistics.TotalEvents} | Report Events: {report.Statistics.EventsInReport} (Coalesced: {report.Statistics.CoalescedEvents}, Filtered: {report.Statistics.FilteredEvents}) | Files: {report.Statistics.TotalFiles} | Registry: {report.Statistics.TotalRegistryActivities} | Connections: {report.Statistics.TotalConnections} | Correlations: {report.Statistics.TotalCorrelations}");
 
         if (report.Statistics.LostEvents > 0 || report.Statistics.DroppedEvents > 0)
         {
@@ -482,7 +489,7 @@ internal static class Program
 
     private static void PrintHelp()
     {
-        Console.WriteLine("TrackX v2.1.0 - Windows Process Runtime Behavior Analysis Tool");
+        Console.WriteLine("TrackX v2.2.0 - Windows Process Runtime Behavior Analysis Tool");
         Console.WriteLine("Usage: TrackX.exe <target.exe> [options] [-- <target-args>]");
         Console.WriteLine("   or: TrackX.exe --pid <pid> [options]");
         Console.WriteLine();
@@ -503,7 +510,9 @@ internal static class Program
         Console.WriteLine("Filtering Options (reduce noise):");
         Console.WriteLine("  --filter-level <level>  Filter preset: none, standard (default), strict");
         Console.WriteLine("  --high-signal           Shortcut for --filter-level strict (drop Read/Query/Close chatter)");
-        Console.WriteLine("  --no-filter             Shortcut for --filter-level none");
+        Console.WriteLine("  --no-filter             Shortcut for --filter-level none (also disables coalescing)");
+        Console.WriteLine("  --no-coalesce           Disable collapsing repeated identical events in Events[]");
+        Console.WriteLine("  --no-events             Omit raw Events[] array (keep aggregated Activities & Correlations)");
         Console.WriteLine("  --only <cats>           Only enable listed categories (e.g. process,network,filesystem)");
         Console.WriteLine("  --no-process            Disable process start/exit tracking");
         Console.WriteLine("  --no-filesystem         Disable file system I/O tracking");

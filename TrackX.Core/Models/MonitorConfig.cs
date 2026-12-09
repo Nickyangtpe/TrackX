@@ -33,6 +33,8 @@ public sealed class MonitorConfig
     public bool ElevatedAttempt { get; set; }
     public bool EnableFilter { get; set; } = true;
     public FilterLevel FilterLevel { get; set; } = FilterLevel.Standard;
+    public bool CoalesceEvents { get; set; } = true;
+    public bool IncludeEventsInReport { get; set; } = true;
     public bool Paranoid { get; set; }
     public bool FlushDnsOnStart { get; set; }
 
@@ -63,7 +65,7 @@ public sealed class MonitorConfig
     public bool ListProviders { get; set; }
 
     // Pipeline & Resource Limits
-    public int EventQueueCapacity { get; set; } = 65536;
+    public int EventQueueCapacity { get; set; } = 262_144;
     public int EtwBufferSizeMb { get; set; } = 64;
     public int MaxEventsInReport { get; set; } = 500_000;
     public long MaxArtifactFileSizeBytes { get; set; } = 100L * 1024 * 1024;

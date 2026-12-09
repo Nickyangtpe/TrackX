@@ -103,7 +103,9 @@ TrackX.exe --list-providers
 | `--buffer-mb <mb>` | ETW session buffer size in MB (`4..1024`, default: `64`). |
 | `--filter-level <level>` | Noise filtering preset: `none`, `standard` (default), or `strict`. |
 | `--high-signal` | Shortcut for `--filter-level strict` (filters `Read`, `Query*`, `Close`, `OpenKey`, `Module:Unload`, `TCP_Send/Receive`, etc.). |
-| `--no-filter` | Shortcut for `--filter-level none` (disable built-in noise filtering). |
+| `--no-filter` | Shortcut for `--filter-level none` (disable built-in noise filtering and coalescing). |
+| `--no-coalesce` | Disable collapsing repeated identical events (`RepeatCount`) in `Events[]`. |
+| `--no-events` | Omit the raw `Events[]` array from the report (keep aggregated `FileActivities`, `RegistryActivities`, `NetworkActivities`, `Correlations`, etc.). |
 | `--only <cats>` | Only enable specified categories (comma-separated: `process,filesystem,registry,network,threads,modules,memory,alpc,mapview,security,powershell,services`). |
 | `--no-process` / `--no-filesystem` / `--no-registry` / `--no-network` / `--no-threads` / `--no-modules` | Individually disable default-enabled categories. |
 | `--exclude-path <pats>` | Exclude file or registry paths matching wildcard patterns (`*` supported, comma-separated or repeatable). |
@@ -157,7 +159,7 @@ Reports use **UTC ISO 8601** timestamps, atomic file replacement, and include `R
   "SchemaVersion": "2.0",
   "Tool": {
     "Name": "TrackX",
-    "Version": "2.1.0",
+    "Version": "2.2.0",
     "Runtime": ".NET 8.0.x",
     "OsVersion": "Microsoft Windows NT ..."
   },
@@ -183,6 +185,7 @@ Reports use **UTC ISO 8601** timestamps, atomic file replacement, and include `R
     "TotalProcesses": 2,
     "TotalEvents": 120,
     "FilteredEvents": 450,
+    "CoalescedEvents": 1200,
     "TruncatedEvents": 0,
     "LostEvents": 0,
     "DroppedEvents": 0,

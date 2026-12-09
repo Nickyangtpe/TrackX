@@ -23,20 +23,24 @@ public sealed class EventPipeline : IAsyncDisposable
 
     private readonly Channel<RawEventItem> _channel;
     private readonly List<NormalizedEvent> _events = new();
+    private readonly Dictionary<string, NormalizedEvent> _coalescedIndex = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _eventsLock = new();
     private readonly Task _consumerTask;
 
     private long _eventIdSeq;
+    private long _rawEventsEnqueued;
     private long _totalEvents;
     private long _filteredEvents;
+    private long _coalescedEvents;
     private long _truncatedEvents;
-    private int _approxQueueDepth;
     private bool _completed;
 
     public event Action<NormalizedEvent>? LiveEvent;
 
+    public long RawEventsEnqueued => Interlocked.Read(ref _rawEventsEnqueued);
     public long TotalEvents => Interlocked.Read(ref _totalEvents);
     public long FilteredEvents => Interlocked.Read(ref _filteredEvents);
+    public long CoalescedEvents => Interlocked.Read(ref _coalescedEvents);
     public long TruncatedEvents => Interlocked.Read(ref _truncatedEvents);
 
     public EventPipeline(
@@ -76,7 +80,10 @@ public sealed class EventPipeline : IAsyncDisposable
 
         if (_channel.Writer.TryWrite(item))
         {
-            int depth = Interlocked.Increment(ref _approxQueueDepth);
+            Interlocked.Increment(ref _rawEventsEnqueued);
+            int depth = _channel.Reader.CanCount
+                ? Math.Clamp(_channel.Reader.Count, 0, _config.EventQueueCapacity)
+                : 0;
             _diagnostics.UpdateQueueDepth(depth);
             _diagnostics.IncrementProviderEvent(item.Provider);
             return true;
@@ -117,7 +124,6 @@ public sealed class EventPipeline : IAsyncDisposable
 
         await foreach (var raw in _channel.Reader.ReadAllAsync().ConfigureAwait(false))
         {
-            Interlocked.Decrement(ref _approxQueueDepth);
             long startTicks = Stopwatch.GetTimestamp();
 
             try
@@ -149,7 +155,11 @@ public sealed class EventPipeline : IAsyncDisposable
             if (raw.Details.TryGetValue("ProcessInstanceId", out var instObj) && instObj is string instId)
                 proc = _processTracker.GetByInstanceId(instId);
 
-            if (proc == null) return;
+            if (proc == null)
+            {
+                Interlocked.Increment(ref _filteredEvents);
+                return;
+            }
         }
 
         string? filterTarget = GetFilterTarget(raw);
@@ -203,6 +213,24 @@ public sealed class EventPipeline : IAsyncDisposable
                 break;
         }
 
+        string? coalesceKey = GetCoalesceKey(raw, proc.InstanceId, fileAct, regAct, netAct, filterTarget);
+        if (coalesceKey != null && _config.CoalesceEvents && _config.EnableFilter && _config.FilterLevel != FilterLevel.None)
+        {
+            lock (_eventsLock)
+            {
+                if (_coalescedIndex.TryGetValue(coalesceKey, out var existing))
+                {
+                    int nextCount = existing.Details.TryGetValue("RepeatCount", out var rcObj) && rcObj is int rc
+                        ? rc + 1
+                        : 2;
+                    existing.Details["RepeatCount"] = nextCount;
+                    existing.Details["LastSeenUtc"] = raw.TimestampUtc;
+                    Interlocked.Increment(ref _coalescedEvents);
+                    return;
+                }
+            }
+        }
+
         string? status = raw.Status;
         if (string.IsNullOrEmpty(status) && raw.NtStatus.HasValue)
             status = $"0x{raw.NtStatus.Value:X8}";
@@ -235,15 +263,44 @@ public sealed class EventPipeline : IAsyncDisposable
                 _correlationEngine.RecordProcessSpawnCorrelation(parentProc, proc, eventId);
         }
 
-        lock (_eventsLock)
+        if (_config.IncludeEventsInReport)
         {
-            if (_events.Count < _config.MaxEventsInReport)
-                _events.Add(normalized);
-            else
-                Interlocked.Increment(ref _truncatedEvents);
+            lock (_eventsLock)
+            {
+                if (_events.Count < _config.MaxEventsInReport)
+                {
+                    _events.Add(normalized);
+                    if (coalesceKey != null && _config.CoalesceEvents && _config.EnableFilter && _config.FilterLevel != FilterLevel.None)
+                        _coalescedIndex[coalesceKey] = normalized;
+                }
+                else
+                {
+                    Interlocked.Increment(ref _truncatedEvents);
+                }
+            }
         }
 
         LiveEvent?.Invoke(normalized);
+    }
+
+    private static string? GetCoalesceKey(
+        RawEventItem raw,
+        string procInstanceId,
+        FileActivityRecord? fileAct,
+        RegistryActivityRecord? regAct,
+        NetworkActivityRecord? netAct,
+        string? filterTarget)
+    {
+        return raw.Category switch
+        {
+            EventCategory.FileSystem => $"{procInstanceId}|{raw.EventType}|{fileAct?.CurrentPath ?? filterTarget ?? ""}",
+            EventCategory.Registry => $"{procInstanceId}|{raw.EventType}|{regAct?.NormalizedPath ?? filterTarget ?? ""}",
+            EventCategory.Memory => $"{procInstanceId}|{raw.EventType}",
+            EventCategory.Ipc => $"{procInstanceId}|{raw.EventType}",
+            EventCategory.Network when raw.EventType is "Net:TCP_Send" or "Net:TCP_Receive" or "Net:UDP_Send" or "Net:UDP_Receive"
+                => $"{procInstanceId}|{raw.EventType}|{netAct?.RemoteIp}:{netAct?.RemotePort}",
+            _ => null
+        };
     }
 
     private FileActivityRecord? HandleFileCategory(RawEventItem raw, ProcessInfo proc)

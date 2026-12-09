@@ -104,7 +104,9 @@ TrackX.exe --list-providers
 | `--buffer-mb <mb>` | 設定 ETW Session 緩衝區大小（`4..1024` MB，預設：`64`）。 |
 | `--filter-level <level>` | 雜訊過濾等級：`none`、`standard`（預設）或 `strict`。 |
 | `--high-signal` | 等同 `--filter-level strict`（過濾 `Read`、`Query*`、`Close`、`OpenKey`、`Module:Unload`、`TCP_Send/Receive` 等高頻雜訊事件）。 |
-| `--no-filter` | 等同 `--filter-level none`（停用內建雜訊過濾器）。 |
+| `--no-filter` | 等同 `--filter-level none`（停用內建雜訊過濾器與事件合併）。 |
+| `--no-coalesce` | 停用 `Events[]` 中重複相同事件的合併（`RepeatCount`）。 |
+| `--no-events` | 略過輸出原始 `Events[]` 陣列（僅保留彙整後的 `FileActivities`、`RegistryActivities`、`NetworkActivities`、`Correlations` 等）。 |
 | `--only <cats>` | 僅啟用指定類別（以逗號分隔：`process,filesystem,registry,network,threads,modules,memory,alpc,mapview,security,powershell,services`）。 |
 | `--no-process` / `--no-filesystem` / `--no-registry` / `--no-network` / `--no-threads` / `--no-modules` | 單獨停用預設開啟的監控類別。 |
 | `--exclude-path <pats>` | 排除符合萬用字元 (`*`) 的檔案或註冊表路徑（可用逗號分隔或重複指定）。 |
@@ -160,7 +162,7 @@ TrackX.exe --list-providers
   "SchemaVersion": "2.0",
   "Tool": {
     "Name": "TrackX",
-    "Version": "2.1.0",
+    "Version": "2.2.0",
     "Runtime": ".NET 8.0.x",
     "OsVersion": "Microsoft Windows NT ..."
   },
@@ -186,6 +188,7 @@ TrackX.exe --list-providers
     "TotalProcesses": 2,
     "TotalEvents": 120,
     "FilteredEvents": 450,
+    "CoalescedEvents": 1200,
     "TruncatedEvents": 0,
     "LostEvents": 0,
     "DroppedEvents": 0,

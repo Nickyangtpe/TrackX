@@ -50,6 +50,7 @@ public class CorrelationAndPipelineTests
         long processedPlusDropped = pipeline.TotalEvents + diag.DroppedEvents;
         Assert.Equal(10_000, processedPlusDropped);
         Assert.True(pipeline.GetEventsSnapshot().Count <= config.MaxEventsInReport);
+        Assert.True(diag.ToDiagnosticsInfo(Array.Empty<string>()).PeakQueueDepth <= config.EventQueueCapacity);
     }
 
     [Fact]
@@ -146,6 +147,73 @@ public class CorrelationAndPipelineTests
         Assert.False(config.EnableRegistry);
         Assert.False(config.EnableThreads);
         Assert.False(config.EnableModules);
+    }
+
+    [Fact]
+    public async Task EventCoalescing_And_OperationEndSuppression_ReduceEventsWithoutDataLoss()
+    {
+        var config = new MonitorConfig { FilterLevel = FilterLevel.Standard, CoalesceEvents = true };
+        var procTracker = new ProcessTracker();
+        var fileTracker = new FileTracker();
+        var regTracker = new RegistryTracker();
+        var netTracker = new NetworkTracker();
+        var corr = new CorrelationEngine();
+        var diag = new RuntimeDiagnostics();
+        await using var artifacts = new ArtifactManager("");
+        await using var pipeline = new EventPipeline(config, procTracker, fileTracker, regTracker, netTracker, corr, artifacts, diag);
+
+        procTracker.RegisterRootProcess(100, 1, "app.exe", @"C:\app.exe", "app.exe", null, DateTime.UtcNow);
+        var t0 = DateTime.UtcNow;
+
+        // 50 repeated File:Write events to same file + 10 OperationEnd events
+        for (int i = 0; i < 50; i++)
+        {
+            pipeline.TryEnqueue(new RawEventItem
+            {
+                TimestampUtc = t0.AddMilliseconds(i),
+                Provider = "Kernel-File",
+                EventName = "FileIOWrite",
+                EventType = "File:Write",
+                ProcessId = 100,
+                Category = EventCategory.FileSystem,
+                Details = new Dictionary<string, object?>
+                {
+                    ["Operation"] = "Write",
+                    ["FilePath"] = @"C:\Temp\out.bin",
+                    ["FileObject"] = "0xF1",
+                    ["IoSize"] = 1024L,
+                    ["IrpPtr"] = $"0xIRP{i}"
+                }
+            });
+            pipeline.TryEnqueue(new RawEventItem
+            {
+                TimestampUtc = t0.AddMilliseconds(i + 0.5),
+                Provider = "Kernel-File",
+                EventName = "FileIOOperationEnd",
+                EventType = "File:OperationEnd",
+                ProcessId = 100,
+                Category = EventCategory.FileSystem,
+                NtStatus = 0,
+                Details = new Dictionary<string, object?>
+                {
+                    ["Operation"] = "OperationEnd",
+                    ["IrpPtr"] = $"0xIRP{i}"
+                }
+            });
+        }
+
+        await pipeline.CompleteAndDrainAsync(TimeSpan.FromSeconds(5));
+
+        var events = pipeline.GetEventsSnapshot();
+        Assert.Single(events);
+        Assert.Equal(50, events[0].Details["RepeatCount"]);
+        Assert.Equal(49, pipeline.CoalescedEvents);
+        Assert.Equal(50, pipeline.FilteredEvents); // 50 OperationEnd suppressed
+        Assert.Equal(pipeline.RawEventsEnqueued, pipeline.TotalEvents + pipeline.FilteredEvents);
+
+        var files = fileTracker.GetAllActivities();
+        Assert.Single(files);
+        Assert.Equal(50 * 1024L, files[0].TotalWriteBytes);
     }
 
     [Fact]
